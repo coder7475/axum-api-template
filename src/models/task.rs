@@ -45,3 +45,25 @@ pub struct UpdateTask {
     pub description: Option<String>,
     pub status: Option<TaskStatus>,
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn task_status_serializes_lowercase() {
+        let json = serde_json::to_string(&TaskStatus::InProgress).expect("serialize status");
+        assert_eq!(json, "\"inprogress\"");
+
+        let parsed: TaskStatus = serde_json::from_str("\"pending\"").expect("deserialize status");
+        assert_eq!(parsed, TaskStatus::Pending);
+    }
+
+    #[test]
+    fn create_task_deserializes() {
+        let input: CreateTask =
+            serde_json::from_str(r#"{"title":"Write tests"}"#).expect("deserialize CreateTask");
+        assert_eq!(input.title, "Write tests");
+        assert!(input.description.is_none());
+    }
+}

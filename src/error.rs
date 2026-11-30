@@ -2,9 +2,9 @@
 // Centralized error handling for the application
 
 use axum::{
+    Json,
     http::StatusCode,
     response::{IntoResponse, Response},
-    Json,
 };
 use serde_json::json;
 use thiserror::Error;
@@ -63,3 +63,20 @@ impl IntoResponse for AppError {
 
 // Type alias for cleaner handler return types
 pub type AppResult<T> = Result<T, AppError>;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn not_found_maps_to_404() {
+        let response = AppError::NotFound("missing".to_string()).into_response();
+        assert_eq!(response.status(), StatusCode::NOT_FOUND);
+    }
+
+    #[test]
+    fn bad_request_maps_to_400() {
+        let response = AppError::BadRequest("invalid".to_string()).into_response();
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+    }
+}

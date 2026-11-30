@@ -1,8 +1,8 @@
 // src/db/pool.rs
 // Database connection pool management
 
-use sqlx::postgres::PgPoolOptions;
 use sqlx::PgPool;
+use sqlx::postgres::PgPoolOptions;
 use std::time::Duration;
 
 // Create a connection pool with production-ready settings

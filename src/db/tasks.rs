@@ -81,7 +81,7 @@ impl TaskRepository {
     pub async fn update(&self, id: Uuid, input: UpdateTask) -> AppResult<Task> {
         let now = Utc::now();
 
-        let task = sqlx::query_as::<_, Task>(
+        sqlx::query_as::<_, Task>(
             r#"
             UPDATE tasks
             SET
@@ -100,9 +100,7 @@ impl TaskRepository {
         .bind(now)
         .fetch_optional(&self.pool)
         .await?
-        .ok_or_else(|| AppError::NotFound(format!("Task with id {} not found", id)));
-
-        task
+        .ok_or_else(|| AppError::NotFound(format!("Task with id {} not found", id)))
     }
 
     // Delete a task by ID

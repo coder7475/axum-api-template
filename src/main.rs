@@ -1,22 +1,17 @@
 // src/main.rs
 // Application entry point
 
-use axum::Router::{extract::Request, response::Response};
-use tower_http::trace::TraceLayer;
+use axum::Router;
+use axum::{extract::Request, response::Response};
 use std::net::SocketAddr;
+use tower_http::trace::TraceLayer;
 use tracing::Span;
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
 
-mod db;
-mod error;
-mod handlers;
-mod models;
-mod routes;
-
-use db::pool::create_pool;
-use db::tasks::TaskRepository;
-use handlers::tasks::AppState;
-use routes::tasks::task_routes;
+use axum_api::db::pool::create_pool;
+use axum_api::db::tasks::TaskRepository;
+use axum_api::handlers::tasks::AppState;
+use axum_api::routes::tasks::task_routes;
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
@@ -24,7 +19,7 @@ async fn main() -> anyhow::Result<()> {
     tracing_subscriber::registry()
         .with(
             tracing_subscriber::EnvFilter::try_from_default_env()
-                .unwrap_or_else(|_| "task_api=debug,tower_http=debug".into()),
+                .unwrap_or_else(|_| "axum_api=debug,tower_http=debug".into()),
         )
         .with(tracing_subscriber::fmt::layer())
         .init();
@@ -33,8 +28,7 @@ async fn main() -> anyhow::Result<()> {
     dotenvy::dotenv().ok();
 
     // Get database URL from environment
-    let database_url = std::env::var("DATABASE_URL")
-        .expect("DATABASE_URL must be set");
+    let database_url = std::env::var("DATABASE_URL").expect("DATABASE_URL must be set");
 
     // Create database connection pool
     tracing::info!("Connecting to database...");
@@ -65,14 +59,14 @@ async fn main() -> anyhow::Result<()> {
                 })
                 .on_response(
                     |response: &Response, latency: std::time::Duration, _span: &Span| {
-                tracing::info!(
-                    status = %response.status(),
-                    latency = ?latency,
-                    "response"
-                );
-            }),
-            
-            )
+                        tracing::info!(
+                            status = %response.status(),
+                            latency = ?latency,
+                            "response"
+                        );
+                    },
+                ),
+        )
         .with_state(state);
 
     // Start the server

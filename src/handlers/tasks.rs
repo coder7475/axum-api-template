@@ -2,10 +2,11 @@
 // HTTP request handlers for task operations
 
 use axum::{
+    Json,
     extract::{Path, State},
     http::StatusCode,
-    Json,
 };
+use serde_json::{Value, json};
 use uuid::Uuid;
 
 use crate::db::tasks::TaskRepository;
@@ -17,6 +18,22 @@ use crate::models::task::{CreateTask, Task, UpdateTask};
 #[derive(Clone)]
 pub struct AppState {
     pub task_repo: TaskRepository,
+}
+
+// GET / - Service info
+pub async fn root() -> Json<Value> {
+    Json(json!({
+        "service": env!("CARGO_PKG_NAME"),
+        "version": env!("CARGO_PKG_VERSION"),
+        "status": "ok",
+        "endpoints": [
+            "GET /tasks",
+            "POST /tasks",
+            "GET /tasks/{id}",
+            "PATCH /tasks/{id}",
+            "DELETE /tasks/{id}"
+        ]
+    }))
 }
 
 // GET /tasks - List all tasks
@@ -57,10 +74,10 @@ pub async fn update_task(
     Json(input): Json<UpdateTask>,
 ) -> AppResult<Json<Task>> {
     // Validate title if provided
-    if let Some(ref title) = input.title {
-        if title.trim().is_empty() {
-            return Err(AppError::BadRequest("Title cannot be empty".to_string()));
-        }
+    if let Some(ref title) = input.title
+        && title.trim().is_empty()
+    {
+        return Err(AppError::BadRequest("Title cannot be empty".to_string()));
     }
 
     let task = state.task_repo.update(id, input).await?;
@@ -78,5 +95,18 @@ pub async fn delete_task(
         Ok(StatusCode::NO_CONTENT)
     } else {
         Err(AppError::NotFound(format!("Task with id {} not found", id)))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn root_returns_service_info() {
+        let Json(body) = root().await;
+        assert_eq!(body["service"], "axum-api");
+        assert_eq!(body["status"], "ok");
+        assert!(body["endpoints"].is_array());
     }
 }

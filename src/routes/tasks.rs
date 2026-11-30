@@ -2,17 +2,18 @@
 // Route definitions for task endpoints
 
 use axum::{
-    routing::{delete, get, patch, post},
     Router,
+    routing::{delete, get, patch, post},
 };
 
 use crate::handlers::tasks::{
-    create_task, delete_task, get_task, list_tasks, update_task, AppState,
+    AppState, create_task, delete_task, get_task, list_tasks, root, update_task,
 };
 
 // Build the task router with all endpoints
 pub fn task_routes() -> Router<AppState> {
     Router::new()
+        .route("/", get(root))
         // Collection routes
         .route("/tasks", get(list_tasks))
         .route("/tasks", post(create_task))
