@@ -20,16 +20,24 @@ impl TaskRepository {
         Self { pool }
     }
 
-    // Retrieve all tasks from the database
-    // In production, you'd add pagination here
-    pub async fn get_all(&self) -> AppResult<Vec<Task>> {
+    /// Verifies that PostgreSQL is reachable.
+    pub async fn health_check(&self) -> AppResult<()> {
+        sqlx::query("SELECT 1").execute(&self.pool).await?;
+        Ok(())
+    }
+
+    // Retrieve paginated tasks from the database
+    pub async fn get_all(&self, limit: i64, offset: i64) -> AppResult<Vec<Task>> {
         let tasks = sqlx::query_as::<_, Task>(
             r#"
             SELECT id, title, description, status, created_at, updated_at
             FROM tasks
             ORDER BY created_at DESC
+            LIMIT $1 OFFSET $2
             "#,
         )
+        .bind(limit)
+        .bind(offset)
         .fetch_all(&self.pool)
         .await?;
 
@@ -77,25 +85,28 @@ impl TaskRepository {
     }
 
     // Update an existing task
-    // Uses COALESCE to only update provided fields
+    // Supports partial updates and clearing description via explicit null
     pub async fn update(&self, id: Uuid, input: UpdateTask) -> AppResult<Task> {
         let now = Utc::now();
+        let update_description = input.description.is_some();
+        let description_value = input.description.as_ref().and_then(|d| d.as_deref());
 
         sqlx::query_as::<_, Task>(
             r#"
             UPDATE tasks
             SET
                 title = COALESCE($2, title),
-                description = COALESCE($3, description),
-                status = COALESCE($4, status),
-                updated_at = $5
+                description = CASE WHEN $3 THEN $4 ELSE description END,
+                status = COALESCE($5, status),
+                updated_at = $6
             WHERE id = $1
             RETURNING id, title, description, status, created_at, updated_at
             "#,
         )
         .bind(id)
         .bind(&input.title)
-        .bind(&input.description)
+        .bind(update_description)
+        .bind(description_value)
         .bind(&input.status)
         .bind(now)
         .fetch_optional(&self.pool)

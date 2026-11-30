@@ -10,7 +10,7 @@ use utoipa_swagger_ui::SwaggerUi;
 
 use crate::error::ErrorResponse;
 use crate::handlers::tasks::{
-    AppState, create_task, delete_task, get_task, list_tasks, root, update_task,
+    AppState, create_task, delete_task, get_task, health, list_tasks, root, update_task,
 };
 use crate::models::task::{CreateTask, Task, TaskStatus, UpdateTask};
 
@@ -23,6 +23,7 @@ use crate::models::task::{CreateTask, Task, TaskStatus, UpdateTask};
     ),
     paths(
         crate::handlers::tasks::root,
+        crate::handlers::tasks::health,
         crate::handlers::tasks::list_tasks,
         crate::handlers::tasks::create_task,
         crate::handlers::tasks::get_task,
@@ -43,6 +44,7 @@ pub struct ApiDoc;
 pub fn task_routes() -> Router<AppState> {
     Router::new()
         .route("/", get(root))
+        .route("/health", get(health))
         // Collection routes
         .route("/tasks", get(list_tasks))
         .route("/tasks", post(create_task))
@@ -62,6 +64,7 @@ mod tests {
     fn openapi_spec_contains_task_paths_and_schemas() {
         let doc = ApiDoc::openapi();
         assert!(doc.paths.paths.contains_key("/"));
+        assert!(doc.paths.paths.contains_key("/health"));
         assert!(doc.paths.paths.contains_key("/tasks"));
         assert!(doc.paths.paths.contains_key("/tasks/{id}"));
 

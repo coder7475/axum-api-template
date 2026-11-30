@@ -2,9 +2,9 @@
 // This module defines the Task struct and related types
 
 use chrono::{DateTime, Utc};
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 use sqlx::FromRow;
-use utoipa::ToSchema;
+use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
 
 // TaskStatus enum represents the possible states of a task
@@ -38,13 +38,33 @@ pub struct CreateTask {
     pub description: Option<String>,
 }
 
+/// Deserializes an optional nullable field so omitted (`None`) is distinct from explicit `null` (`Some(None)`).
+fn deserialize_double_option<'de, T, D>(deserializer: D) -> Result<Option<Option<T>>, D::Error>
+where
+    T: Deserialize<'de>,
+    D: Deserializer<'de>,
+{
+    Deserialize::deserialize(deserializer).map(Some)
+}
+
 // UpdateTask supports partial updates via PATCH requests
 // All fields are optional since we may only update some
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct UpdateTask {
     pub title: Option<String>,
-    pub description: Option<String>,
+    #[serde(default, deserialize_with = "deserialize_double_option")]
+    #[schema(value_type = Option<String>)]
+    pub description: Option<Option<String>>,
     pub status: Option<TaskStatus>,
+}
+
+/// Query parameters for paginated list endpoints.
+#[derive(Debug, Deserialize, IntoParams)]
+pub struct PaginationQuery {
+    /// Maximum number of items to return (default: 50, max: 100).
+    pub limit: Option<i64>,
+    /// Number of items to skip (default: 0).
+    pub offset: Option<i64>,
 }
 
 #[cfg(test)]
@@ -66,5 +86,19 @@ mod tests {
             serde_json::from_str(r#"{"title":"Write tests"}"#).expect("deserialize CreateTask");
         assert_eq!(input.title, "Write tests");
         assert!(input.description.is_none());
+    }
+
+    #[test]
+    fn update_task_distinguishes_omitted_and_null_description() {
+        let omitted: UpdateTask = serde_json::from_str(r#"{}"#).expect("deserialize omitted");
+        assert_eq!(omitted.description, None);
+
+        let cleared: UpdateTask =
+            serde_json::from_str(r#"{"description": null}"#).expect("deserialize null");
+        assert_eq!(cleared.description, Some(None));
+
+        let updated: UpdateTask =
+            serde_json::from_str(r#"{"description": "new"}"#).expect("deserialize string");
+        assert_eq!(updated.description, Some(Some("new".to_string())));
     }
 }
