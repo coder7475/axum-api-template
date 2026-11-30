@@ -5,12 +5,12 @@ use sqlx::PgPool;
 use sqlx::postgres::PgPoolOptions;
 use std::time::Duration;
 
-// Create a connection pool with default production-ready settings
+/// Create a PostgreSQL connection pool with default production-ready settings.
 pub async fn create_pool(database_url: &str) -> Result<PgPool, sqlx::Error> {
     create_pool_with_bounds(database_url, 2, 10).await
 }
 
-// Create a connection pool with explicit min/max bounds
+/// Create a PostgreSQL connection pool with explicit `min_connections` and `max_connections` bounds.
 pub async fn create_pool_with_bounds(
     database_url: &str,
     min_connections: u32,

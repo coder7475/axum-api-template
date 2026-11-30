@@ -51,7 +51,9 @@ sqlx migrate add <name>                                         # Create SQL mig
 cargo fmt --check                                               # Format check
 cargo clippy --all-targets --all-features -- -D warnings        # Lint check
 cargo test                                                      # Unit tests
+cargo test --doc                                                # Rustdoc doctests
 cargo test -- --ignored                                         # PostgreSQL integration tests
+cargo doc --no-deps --open                                      # Generate & open rustdoc HTML
 ```
 
 ## Deployment (Docker Compose)
@@ -72,6 +74,7 @@ cargo test -- --ignored                                         # PostgreSQL int
 - [Architecture & Codebase Orientation](docs/architecture.md) — Key files, request lifecycle, and project structure
 - [API Reference](docs/api.md) — Endpoints, models, validation rules, examples, and error responses
 - [Configuration](docs/configuration.md) — Application and Docker Compose environment variables
+- [Rustdoc Guide](docs/rustdoc/README.md) — Generating HTML code documentation (`cargo doc`) and running doctests
 
 ## Contributing, Security & License
 

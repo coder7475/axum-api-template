@@ -1,7 +1,20 @@
 // src/config.rs
 // Centralized application configuration loaded from environment variables
 
-use anyhow::Context;
+use thiserror::Error;
+
+/// Errors returned when loading or validating [`AppConfig`].
+#[derive(Debug, Error)]
+pub enum ConfigError {
+    #[error("Missing required environment variable: {0}")]
+    MissingVar(&'static str),
+
+    #[error("Invalid value for {key}: {reason}")]
+    InvalidValue { key: &'static str, reason: String },
+
+    #[error("DB_MIN_CONNECTIONS ({min}) cannot exceed DB_MAX_CONNECTIONS ({max})")]
+    InvalidPoolBounds { min: u32, max: u32 },
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LogFormat {
@@ -56,11 +69,11 @@ impl Default for AppConfig {
 
 impl AppConfig {
     /// Load configuration from environment variables with validated defaults.
-    pub fn from_env() -> anyhow::Result<Self> {
+    pub fn from_env() -> Result<Self, ConfigError> {
         let defaults = Self::default();
 
         let database_url =
-            std::env::var("DATABASE_URL").context("DATABASE_URL must be set")?;
+            std::env::var("DATABASE_URL").map_err(|_| ConfigError::MissingVar("DATABASE_URL"))?;
 
         let port = parse_env_or("PORT", defaults.port)?;
         let enable_swagger = parse_bool_env("ENABLE_SWAGGER", defaults.enable_swagger);
@@ -82,13 +95,13 @@ impl AppConfig {
             parse_positive_env("MAX_CONCURRENT_REQUESTS", defaults.max_concurrent_requests)?;
         let db_max_connections =
             parse_positive_env("DB_MAX_CONNECTIONS", defaults.db_max_connections)?;
-        let db_min_connections =
-            parse_env_or("DB_MIN_CONNECTIONS", defaults.db_min_connections)?;
+        let db_min_connections = parse_env_or("DB_MIN_CONNECTIONS", defaults.db_min_connections)?;
 
         if db_min_connections > db_max_connections {
-            anyhow::bail!(
-                "DB_MIN_CONNECTIONS ({db_min_connections}) cannot exceed DB_MAX_CONNECTIONS ({db_max_connections})"
-            );
+            return Err(ConfigError::InvalidPoolBounds {
+                min: db_min_connections,
+                max: db_max_connections,
+            });
         }
 
         let log_format = std::env::var("LOG_FORMAT")
@@ -112,28 +125,35 @@ impl AppConfig {
     }
 }
 
-fn parse_env_or<T>(key: &str, default: T) -> anyhow::Result<T>
+fn parse_env_or<T>(key: &'static str, default: T) -> Result<T, ConfigError>
 where
     T: std::str::FromStr,
-    T::Err: std::error::Error + Send + Sync + 'static,
+    T::Err: std::fmt::Display,
 {
     match std::env::var(key) {
-        Ok(raw) if !raw.trim().is_empty() => raw
-            .trim()
-            .parse::<T>()
-            .with_context(|| format!("{key} must be a valid value")),
+        Ok(raw) if !raw.trim().is_empty() => {
+            raw.trim()
+                .parse::<T>()
+                .map_err(|err| ConfigError::InvalidValue {
+                    key,
+                    reason: err.to_string(),
+                })
+        }
         _ => Ok(default),
     }
 }
 
-fn parse_positive_env<T>(key: &str, default: T) -> anyhow::Result<T>
+fn parse_positive_env<T>(key: &'static str, default: T) -> Result<T, ConfigError>
 where
     T: std::str::FromStr + PartialOrd + From<u8>,
-    T::Err: std::error::Error + Send + Sync + 'static,
+    T::Err: std::fmt::Display,
 {
     let val = parse_env_or(key, default)?;
     if val < T::from(1) {
-        anyhow::bail!("{key} must be at least 1");
+        return Err(ConfigError::InvalidValue {
+            key,
+            reason: "must be at least 1".to_string(),
+        });
     }
     Ok(val)
 }

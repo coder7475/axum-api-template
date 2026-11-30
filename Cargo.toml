@@ -51,3 +51,13 @@ tower = { version = "0.5", features = ["util"] }
 lto = true
 codegen-units = 1
 panic = "abort"
+
+[lints.rust]
+future_incompatible = "warn"
+nonstandard_style = "deny"
+
+[lints.clippy]
+all = { level = "deny", priority = 10 }
+perf = { level = "deny", priority = 9 }
+redundant_clone = { level = "deny", priority = 8 }
+manual_while_let_some = { level = "deny", priority = 4 }

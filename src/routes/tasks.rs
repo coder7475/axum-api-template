@@ -41,20 +41,18 @@ use crate::models::task::{CreateTask, Task, TaskStatus, UpdateTask};
 )]
 pub struct ApiDoc;
 
-// Build the task router with all endpoints and optional Swagger UI (controlled by ENABLE_SWAGGER)
-pub fn task_routes() -> Router<AppState> {
-    let enable_swagger = crate::config::parse_bool_env("ENABLE_SWAGGER", true);
-    task_routes_with_swagger(enable_swagger)
-}
-
-// Build the task router with explicit Swagger UI toggle
-pub fn task_routes_with_swagger(enable_swagger: bool) -> Router<AppState> {
-
-    let router = Router::new()
-        .route("/", get(root))
+/// Build health probe routes (exempt from rate limiting in the production router).
+pub fn health_routes() -> Router<AppState> {
+    Router::new()
         .route("/health", get(health))
         .route("/health/live", get(liveness))
         .route("/health/ready", get(health))
+}
+
+/// Build the task API routes with optional Swagger UI.
+pub fn api_routes(enable_swagger: bool) -> Router<AppState> {
+    let router = Router::new()
+        .route("/", get(root))
         // Collection routes
         .route("/tasks", get(list_tasks))
         .route("/tasks", post(create_task))
@@ -68,6 +66,17 @@ pub fn task_routes_with_swagger(enable_swagger: bool) -> Router<AppState> {
     } else {
         router
     }
+}
+
+/// Build the task router with all endpoints and optional Swagger UI (controlled by `ENABLE_SWAGGER`).
+pub fn task_routes() -> Router<AppState> {
+    let enable_swagger = crate::config::parse_bool_env("ENABLE_SWAGGER", true);
+    task_routes_with_swagger(enable_swagger)
+}
+
+/// Build the task router with an explicit Swagger UI toggle.
+pub fn task_routes_with_swagger(enable_swagger: bool) -> Router<AppState> {
+    health_routes().merge(api_routes(enable_swagger))
 }
 
 #[cfg(test)]

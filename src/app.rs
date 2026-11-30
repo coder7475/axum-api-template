@@ -27,7 +27,7 @@ use uuid::Uuid;
 
 use crate::config::AppConfig;
 use crate::handlers::tasks::AppState;
-use crate::routes::tasks::task_routes_with_swagger;
+use crate::routes::tasks::{api_routes, health_routes};
 
 #[derive(Clone, Copy)]
 struct MakeRequestUuid;
@@ -138,11 +138,14 @@ pub fn build_app(state: AppState, config: &AppConfig) -> Router {
 
     let cors = build_cors_layer(&config.cors_allowed_origins);
 
-    Router::new()
-        .merge(task_routes_with_swagger(config.enable_swagger))
+    let rate_limited_api = api_routes(config.enable_swagger)
         .layer(GovernorLayer::new(governor_conf))
+        .layer(RequestBodyLimitLayer::new(config.body_limit_bytes));
+
+    Router::new()
+        .merge(health_routes())
+        .merge(rate_limited_api)
         .layer(ConcurrencyLimitLayer::new(config.max_concurrent_requests))
-        .layer(RequestBodyLimitLayer::new(config.body_limit_bytes))
         .layer(SetResponseHeaderLayer::if_not_present(
             header::X_CONTENT_TYPE_OPTIONS,
             HeaderValue::from_static("nosniff"),
@@ -216,7 +219,7 @@ mod tests {
         let response = app
             .oneshot(
                 Request::builder()
-                    .uri("/health/live")
+                    .uri("/")
                     .body(Body::empty())
                     .expect("valid request"),
             )
@@ -235,7 +238,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn rate_limiter_returns_429_when_burst_exceeded() {
+    async fn rate_limiter_returns_429_when_burst_exceeded_and_exempts_health() {
         let config = AppConfig {
             rate_limit_per_second: 1,
             rate_limit_burst: 2,
@@ -252,7 +255,7 @@ mod tests {
                 .clone()
                 .oneshot(
                     Request::builder()
-                        .uri("/health/live")
+                        .uri("/")
                         .header("x-forwarded-for", "203.0.113.10")
                         .body(Body::empty())
                         .expect("valid request"),
@@ -261,6 +264,19 @@ mod tests {
                 .expect("request should succeed");
             assert_eq!(response.status(), expected_status);
         }
+
+        // Health probes must remain accessible even when the client IP is rate-limited
+        let health_response = app
+            .oneshot(
+                Request::builder()
+                    .uri("/health/live")
+                    .header("x-forwarded-for", "203.0.113.10")
+                    .body(Body::empty())
+                    .expect("valid request"),
+            )
+            .await
+            .expect("health request should succeed");
+        assert_eq!(health_response.status(), StatusCode::OK);
     }
 
     #[tokio::test]
