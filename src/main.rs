@@ -1,57 +1,53 @@
 // src/main.rs
 // Application entry point
 
-use anyhow::Context;
-use axum::Router;
-use axum::http::HeaderValue;
-use axum::{extract::Request, response::Response};
 use std::net::SocketAddr;
-use std::time::Duration;
-use tower_http::cors::CorsLayer;
-use tower_http::request_id::{
-    MakeRequestId, PropagateRequestIdLayer, RequestId, SetRequestIdLayer,
-};
-use tower_http::timeout::TimeoutLayer;
-use tower_http::trace::TraceLayer;
-use tracing::Span;
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
-use uuid::Uuid;
 
-use axum_api::db::pool::create_pool;
+use axum_api::app::build_app;
+use axum_api::config::{AppConfig, LogFormat};
+use axum_api::db::pool::create_pool_with_bounds;
 use axum_api::db::tasks::TaskRepository;
 use axum_api::handlers::tasks::AppState;
-use axum_api::routes::tasks::task_routes;
 
-#[derive(Clone, Copy)]
-struct MakeRequestUuid;
+fn init_tracing(log_format: LogFormat) {
+    let env_filter = tracing_subscriber::EnvFilter::try_from_default_env()
+        .unwrap_or_else(|_| "axum_api=debug,tower_http=debug".into());
 
-impl MakeRequestId for MakeRequestUuid {
-    fn make_request_id<B>(&mut self, _request: &Request<B>) -> Option<RequestId> {
-        let id = Uuid::new_v4().to_string();
-        HeaderValue::from_str(&id).ok().map(RequestId::new)
+    let registry = tracing_subscriber::registry().with(env_filter);
+
+    match log_format {
+        LogFormat::Json => {
+            registry
+                .with(tracing_subscriber::fmt::layer().json())
+                .init();
+        }
+        LogFormat::Pretty => {
+            registry.with(tracing_subscriber::fmt::layer()).init();
+        }
     }
 }
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
-    // Initialize tracing for structured logging
-    tracing_subscriber::registry()
-        .with(
-            tracing_subscriber::EnvFilter::try_from_default_env()
-                .unwrap_or_else(|_| "axum_api=debug,tower_http=debug".into()),
-        )
-        .with(tracing_subscriber::fmt::layer())
-        .init();
-
-    // Load environment variables from .env file
+    // Load environment variables from .env file before reading config
     dotenvy::dotenv().ok();
 
-    // Get database URL from environment
-    let database_url = std::env::var("DATABASE_URL").expect("DATABASE_URL must be set");
+    let config = AppConfig::from_env()?;
+    init_tracing(config.log_format);
 
     // Create database connection pool
-    tracing::info!("Connecting to database...");
-    let pool = create_pool(&database_url).await?;
+    tracing::info!(
+        min_connections = config.db_min_connections,
+        max_connections = config.db_max_connections,
+        "Connecting to database..."
+    );
+    let pool = create_pool_with_bounds(
+        &config.database_url,
+        config.db_min_connections,
+        config.db_max_connections,
+    )
+    .await?;
     tracing::info!("Database connection established");
 
     // Run migrations
@@ -59,61 +55,29 @@ async fn main() -> anyhow::Result<()> {
     sqlx::migrate!("./migrations").run(&pool).await?;
     tracing::info!("Migrations complete");
 
-    // Create application state
+    // Create application state and router
     let state = AppState {
         task_repo: TaskRepository::new(pool.clone()),
     };
+    let app = build_app(state, &config);
 
-    // Build the router
-    // Note: Restrict CorsLayer origins before exposing to untrusted browsers in production.
-    let app = Router::new()
-        .merge(task_routes())
-        .layer(PropagateRequestIdLayer::x_request_id())
-        .layer(
-            TraceLayer::new_for_http()
-                .make_span_with(|request: &Request<_>| {
-                    let request_id = request
-                        .headers()
-                        .get("x-request-id")
-                        .and_then(|v| v.to_str().ok())
-                        .unwrap_or("-");
-                    tracing::info_span!(
-                        "http_request",
-                        method = %request.method(),
-                        uri = %request.uri(),
-                        request_id = %request_id,
-                    )
-                })
-                .on_response(
-                    |response: &Response, latency: std::time::Duration, _span: &Span| {
-                        tracing::info!(
-                            status = %response.status(),
-                            latency = ?latency,
-                            "response"
-                        );
-                    },
-                ),
-        )
-        .layer(SetRequestIdLayer::x_request_id(MakeRequestUuid))
-        .layer(TimeoutLayer::with_status_code(
-            axum::http::StatusCode::REQUEST_TIMEOUT,
-            Duration::from_secs(15),
-        ))
-        .layer(CorsLayer::permissive())
-        .with_state(state);
-
-    // Start the server
-    let port: u16 = std::env::var("PORT")
-        .unwrap_or_else(|_| "3000".to_string())
-        .parse()
-        .context("PORT must be a valid u16")?;
-    let addr = SocketAddr::from(([0, 0, 0, 0], port));
-    tracing::info!("Starting server on {}", addr);
+    // Start the server with ConnectInfo enabled for accurate client IP rate limiting
+    let addr = SocketAddr::from(([0, 0, 0, 0], config.port));
+    tracing::info!(
+        %addr,
+        rate_limit_rps = config.rate_limit_per_second,
+        rate_limit_burst = config.rate_limit_burst,
+        max_concurrent_requests = config.max_concurrent_requests,
+        "Starting server"
+    );
 
     let listener = tokio::net::TcpListener::bind(addr).await?;
-    axum::serve(listener, app)
-        .with_graceful_shutdown(shutdown_signal())
-        .await?;
+    axum::serve(
+        listener,
+        app.into_make_service_with_connect_info::<SocketAddr>(),
+    )
+    .with_graceful_shutdown(shutdown_signal())
+    .await?;
 
     tracing::info!("Closing database connection pool...");
     pool.close().await;

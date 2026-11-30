@@ -43,9 +43,12 @@ pub struct ApiDoc;
 
 // Build the task router with all endpoints and optional Swagger UI (controlled by ENABLE_SWAGGER)
 pub fn task_routes() -> Router<AppState> {
-    let enable_swagger = std::env::var("ENABLE_SWAGGER")
-        .map(|v| !matches!(v.to_ascii_lowercase().as_str(), "false" | "0" | "no"))
-        .unwrap_or(true);
+    let enable_swagger = crate::config::parse_bool_env("ENABLE_SWAGGER", true);
+    task_routes_with_swagger(enable_swagger)
+}
+
+// Build the task router with explicit Swagger UI toggle
+pub fn task_routes_with_swagger(enable_swagger: bool) -> Router<AppState> {
 
     let router = Router::new()
         .route("/", get(root))

@@ -26,13 +26,17 @@ chrono = { version = "0.4", features = ["serde"] }
 dotenvy = "0.15"
 # Tracing
 tracing = "0.1"
-tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
+tower = { version = "0.5", features = ["limit"] }
 tower-http = { version = "0.7.1", features = [
   "trace",
   "timeout",
   "request-id",
   "cors",
+  "limit",
+  "set-header",
 ] }
+tower_governor = "0.8"
 # Error handling
 thiserror = "2.0"
 anyhow = "1.0"

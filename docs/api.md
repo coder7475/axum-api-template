@@ -1,6 +1,9 @@
 # API Reference
 
-All endpoints accept and return `application/json` (except `DELETE /tasks/{id}`, which returns `204 No Content`). Every response includes an `x-request-id` header for request correlation.
+All endpoints accept and return `application/json` (except `DELETE /tasks/{id}`, which returns `204 No Content`). Every response includes:
+- `x-request-id` for request correlation
+- `x-ratelimit-limit` and `x-ratelimit-remaining` (plus `x-ratelimit-after` / `retry-after` on `429`)
+- Security headers: `x-content-type-options: nosniff`, `x-frame-options: DENY`, `referrer-policy: no-referrer`, and `cache-control: no-store`
 
 - **Swagger UI**: `http://localhost:3000/swagger-ui` (when `ENABLE_SWAGGER` is enabled)
 - **OpenAPI JSON**: `http://localhost:3000/api-docs/openapi.json`
@@ -77,6 +80,8 @@ Application errors return JSON with `error` and `status`:
 | --- | --- |
 | `400 Bad Request` | Invalid `title`, `description` over `10,000` characters, or invalid pagination (`limit < 1` or `offset < 0`) |
 | `404 Not Found` | No task exists for the provided UUID |
-| `408 Request Timeout` | Request exceeded the `15s` server timeout |
+| `408 Request Timeout` | Request exceeded `REQUEST_TIMEOUT_SECS` (default `15s`) |
+| `413 Payload Too Large` | Request body exceeded `BODY_LIMIT_BYTES` (default `1 MiB`) |
+| `429 Too Many Requests` | Client IP exceeded `RATE_LIMIT_RPS` / `RATE_LIMIT_BURST` |
 | `500 Internal Server Error` | Unexpected database or internal failure (logged via `tracing`, never exposed to clients) |
 | `503 Service Unavailable` | Readiness probe failed because PostgreSQL is unreachable |

@@ -1,6 +1,6 @@
 # axum-api-template
 
-> A production-ready Rust REST API starter template built with Axum, SQLx, and PostgreSQL—complete with OpenAPI docs, structured tracing, health probes, and a reference `tasks` CRUD service.
+> A production-ready Rust REST API starter template built with Axum, SQLx, and PostgreSQL—complete with per-IP rate limiting, concurrency & body limits, security headers, configurable CORS, OpenAPI docs, structured JSON/pretty tracing, health probes, and a reference `tasks` CRUD service.
 
 [![CI](https://github.com/coder7475/axum-api-template/actions/workflows/ci.yml/badge.svg)](https://github.com/coder7475/axum-api-template/actions/workflows/ci.yml)
 [![Rust](https://img.shields.io/badge/Rust-1.85%2B%20(2024)-orange.svg)](https://www.rust-lang.org)
@@ -56,7 +56,7 @@ cargo test -- --ignored                                         # PostgreSQL int
 
 ## Deployment (Docker Compose)
 
-1. Configure `.env` with strong credentials, `ENABLE_SWAGGER=false`, and `RUST_LOG=info,axum_api=info,tower_http=info`.
+1. Configure `.env` with strong credentials, `ENABLE_SWAGGER=false`, `LOG_FORMAT=json`, `CORS_ALLOWED_ORIGINS=https://your-domain.example`, and `RUST_LOG=info,axum_api=info,tower_http=info`.
 2. Build and start the stack:
 
    ```bash
@@ -65,7 +65,7 @@ cargo test -- --ignored                                         # PostgreSQL int
    docker compose logs -f api
    ```
 
-3. Terminate TLS in front of port `3000` with a reverse proxy (Nginx, Caddy, or Traefik) and restrict `CorsLayer` origins in `src/main.rs`.
+3. Terminate TLS in front of port `3000` with a reverse proxy (Nginx, Caddy, or Traefik) that forwards `X-Forwarded-For` / `X-Real-IP` for accurate per-IP rate limiting.
 
 ## Documentation
 
