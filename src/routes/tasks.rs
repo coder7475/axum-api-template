@@ -10,7 +10,7 @@ use utoipa_swagger_ui::SwaggerUi;
 
 use crate::error::ErrorResponse;
 use crate::handlers::tasks::{
-    AppState, create_task, delete_task, get_task, health, list_tasks, root, update_task,
+    AppState, create_task, delete_task, get_task, health, list_tasks, liveness, root, update_task,
 };
 use crate::models::task::{CreateTask, Task, TaskStatus, UpdateTask};
 
@@ -23,6 +23,7 @@ use crate::models::task::{CreateTask, Task, TaskStatus, UpdateTask};
     ),
     paths(
         crate::handlers::tasks::root,
+        crate::handlers::tasks::liveness,
         crate::handlers::tasks::health,
         crate::handlers::tasks::list_tasks,
         crate::handlers::tasks::create_task,
@@ -40,20 +41,30 @@ use crate::models::task::{CreateTask, Task, TaskStatus, UpdateTask};
 )]
 pub struct ApiDoc;
 
-// Build the task router with all endpoints and Swagger UI
+// Build the task router with all endpoints and optional Swagger UI (controlled by ENABLE_SWAGGER)
 pub fn task_routes() -> Router<AppState> {
-    Router::new()
+    let enable_swagger = std::env::var("ENABLE_SWAGGER")
+        .map(|v| !matches!(v.to_ascii_lowercase().as_str(), "false" | "0" | "no"))
+        .unwrap_or(true);
+
+    let router = Router::new()
         .route("/", get(root))
         .route("/health", get(health))
+        .route("/health/live", get(liveness))
+        .route("/health/ready", get(health))
         // Collection routes
         .route("/tasks", get(list_tasks))
         .route("/tasks", post(create_task))
         // Individual resource routes
         .route("/tasks/{id}", get(get_task))
         .route("/tasks/{id}", patch(update_task))
-        .route("/tasks/{id}", delete(delete_task))
-        // Interactive Swagger UI & OpenAPI JSON
-        .merge(SwaggerUi::new("/swagger-ui").url("/api-docs/openapi.json", ApiDoc::openapi()))
+        .route("/tasks/{id}", delete(delete_task));
+
+    if enable_swagger {
+        router.merge(SwaggerUi::new("/swagger-ui").url("/api-docs/openapi.json", ApiDoc::openapi()))
+    } else {
+        router
+    }
 }
 
 #[cfg(test)]
@@ -65,6 +76,7 @@ mod tests {
         let doc = ApiDoc::openapi();
         assert!(doc.paths.paths.contains_key("/"));
         assert!(doc.paths.paths.contains_key("/health"));
+        assert!(doc.paths.paths.contains_key("/health/live"));
         assert!(doc.paths.paths.contains_key("/tasks"));
         assert!(doc.paths.paths.contains_key("/tasks/{id}"));
 

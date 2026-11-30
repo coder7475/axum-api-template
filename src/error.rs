@@ -33,6 +33,9 @@ pub enum AppError {
 
     #[error("Internal server error")]
     Internal(#[from] anyhow::Error),
+
+    #[error("Service unavailable: {0}")]
+    ServiceUnavailable(String),
 }
 
 // IntoResponse implementation allows AppError to be returned from handlers
@@ -58,6 +61,7 @@ impl IntoResponse for AppError {
                     "An internal error occurred".to_string(),
                 )
             }
+            AppError::ServiceUnavailable(msg) => (StatusCode::SERVICE_UNAVAILABLE, msg.clone()),
         };
 
         // Return a JSON response with error details

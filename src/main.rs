@@ -3,16 +3,34 @@
 
 use anyhow::Context;
 use axum::Router;
+use axum::http::HeaderValue;
 use axum::{extract::Request, response::Response};
 use std::net::SocketAddr;
+use std::time::Duration;
+use tower_http::cors::CorsLayer;
+use tower_http::request_id::{
+    MakeRequestId, PropagateRequestIdLayer, RequestId, SetRequestIdLayer,
+};
+use tower_http::timeout::TimeoutLayer;
 use tower_http::trace::TraceLayer;
 use tracing::Span;
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
+use uuid::Uuid;
 
 use axum_api::db::pool::create_pool;
 use axum_api::db::tasks::TaskRepository;
 use axum_api::handlers::tasks::AppState;
 use axum_api::routes::tasks::task_routes;
+
+#[derive(Clone, Copy)]
+struct MakeRequestUuid;
+
+impl MakeRequestId for MakeRequestUuid {
+    fn make_request_id<B>(&mut self, _request: &Request<B>) -> Option<RequestId> {
+        let id = Uuid::new_v4().to_string();
+        HeaderValue::from_str(&id).ok().map(RequestId::new)
+    }
+}
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
@@ -43,19 +61,27 @@ async fn main() -> anyhow::Result<()> {
 
     // Create application state
     let state = AppState {
-        task_repo: TaskRepository::new(pool),
+        task_repo: TaskRepository::new(pool.clone()),
     };
 
     // Build the router
+    // Note: Restrict CorsLayer origins before exposing to untrusted browsers in production.
     let app = Router::new()
         .merge(task_routes())
+        .layer(PropagateRequestIdLayer::x_request_id())
         .layer(
             TraceLayer::new_for_http()
                 .make_span_with(|request: &Request<_>| {
+                    let request_id = request
+                        .headers()
+                        .get("x-request-id")
+                        .and_then(|v| v.to_str().ok())
+                        .unwrap_or("-");
                     tracing::info_span!(
                         "http_request",
                         method = %request.method(),
                         uri = %request.uri(),
+                        request_id = %request_id,
                     )
                 })
                 .on_response(
@@ -68,6 +94,12 @@ async fn main() -> anyhow::Result<()> {
                     },
                 ),
         )
+        .layer(SetRequestIdLayer::x_request_id(MakeRequestUuid))
+        .layer(TimeoutLayer::with_status_code(
+            axum::http::StatusCode::REQUEST_TIMEOUT,
+            Duration::from_secs(15),
+        ))
+        .layer(CorsLayer::permissive())
         .with_state(state);
 
     // Start the server
@@ -82,6 +114,9 @@ async fn main() -> anyhow::Result<()> {
     axum::serve(listener, app)
         .with_graceful_shutdown(shutdown_signal())
         .await?;
+
+    tracing::info!("Closing database connection pool...");
+    pool.close().await;
 
     Ok(())
 }

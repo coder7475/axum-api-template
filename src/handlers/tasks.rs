@@ -14,6 +14,7 @@ use crate::error::{AppError, AppResult, ErrorResponse};
 use crate::models::task::{CreateTask, PaginationQuery, Task, UpdateTask};
 
 const MAX_TITLE_LENGTH: usize = 255;
+const MAX_DESCRIPTION_LENGTH: usize = 10_000;
 const DEFAULT_PAGE_LIMIT: i64 = 50;
 const MAX_PAGE_LIMIT: i64 = 100;
 
@@ -24,7 +25,7 @@ pub struct AppState {
     pub task_repo: TaskRepository,
 }
 
-fn validate_title(title: &str) -> AppResult<()> {
+fn normalize_title(title: &str) -> AppResult<String> {
     let trimmed = title.trim();
     if trimmed.is_empty() {
         return Err(AppError::BadRequest("Title cannot be empty".to_string()));
@@ -32,6 +33,17 @@ fn validate_title(title: &str) -> AppResult<()> {
     if trimmed.chars().count() > MAX_TITLE_LENGTH {
         return Err(AppError::BadRequest(format!(
             "Title must not exceed {MAX_TITLE_LENGTH} characters"
+        )));
+    }
+    Ok(trimmed.to_string())
+}
+
+fn validate_description(description: Option<&str>) -> AppResult<()> {
+    if let Some(desc) = description
+        && desc.chars().count() > MAX_DESCRIPTION_LENGTH
+    {
+        return Err(AppError::BadRequest(format!(
+            "Description must not exceed {MAX_DESCRIPTION_LENGTH} characters"
         )));
     }
     Ok(())
@@ -69,6 +81,8 @@ pub async fn root() -> Json<Value> {
         "status": "ok",
         "endpoints": [
             "GET /health",
+            "GET /health/live",
+            "GET /health/ready",
             "GET /tasks",
             "POST /tasks",
             "GET /tasks/{id}",
@@ -78,18 +92,34 @@ pub async fn root() -> Json<Value> {
     }))
 }
 
-// GET /health - Readiness check including database connectivity
+// GET /health/live - Liveness probe (process-only, no database check)
+#[utoipa::path(
+    get,
+    path = "/health/live",
+    tag = "health",
+    responses(
+        (status = 200, description = "Service process is alive")
+    )
+)]
+pub async fn liveness() -> Json<Value> {
+    Json(json!({ "status": "ok" }))
+}
+
+// GET /health & GET /health/ready - Readiness check including database connectivity
 #[utoipa::path(
     get,
     path = "/health",
     tag = "health",
     responses(
-        (status = 200, description = "Service and database are healthy"),
-        (status = 500, description = "Database unavailable", body = ErrorResponse)
+        (status = 200, description = "Service and database are ready"),
+        (status = 503, description = "Database unavailable", body = ErrorResponse)
     )
 )]
 pub async fn health(State(state): State<AppState>) -> AppResult<Json<Value>> {
-    state.task_repo.health_check().await?;
+    state.task_repo.health_check().await.map_err(|err| {
+        tracing::error!("Readiness check failed: {:?}", err);
+        AppError::ServiceUnavailable("Database unavailable".to_string())
+    })?;
     Ok(Json(json!({
         "status": "ok",
         "database": "connected"
@@ -153,9 +183,10 @@ pub async fn get_task(
 )]
 pub async fn create_task(
     State(state): State<AppState>,
-    Json(input): Json<CreateTask>,
+    Json(mut input): Json<CreateTask>,
 ) -> AppResult<(StatusCode, Json<Task>)> {
-    validate_title(&input.title)?;
+    input.title = normalize_title(&input.title)?;
+    validate_description(input.description.as_deref())?;
 
     let task = state.task_repo.create(input).await?;
 
@@ -182,10 +213,13 @@ pub async fn create_task(
 pub async fn update_task(
     State(state): State<AppState>,
     Path(id): Path<Uuid>,
-    Json(input): Json<UpdateTask>,
+    Json(mut input): Json<UpdateTask>,
 ) -> AppResult<Json<Task>> {
-    if let Some(ref title) = input.title {
-        validate_title(title)?;
+    if let Some(ref mut title) = input.title {
+        *title = normalize_title(title)?;
+    }
+    if let Some(Some(ref description)) = input.description {
+        validate_description(Some(description))?;
     }
 
     let task = state.task_repo.update(id, input).await?;
@@ -232,17 +266,32 @@ mod tests {
     }
 
     #[test]
-    fn validate_title_rejects_empty_and_overlong() {
+    fn normalize_title_trims_and_rejects_empty_and_overlong() {
         assert!(matches!(
-            validate_title("   "),
+            normalize_title("   "),
             Err(AppError::BadRequest(_))
         ));
         let too_long = "a".repeat(MAX_TITLE_LENGTH + 1);
         assert!(matches!(
-            validate_title(&too_long),
+            normalize_title(&too_long),
             Err(AppError::BadRequest(_))
         ));
-        assert!(validate_title("Valid task title").is_ok());
+        let padded_max = format!("  {}  ", "a".repeat(MAX_TITLE_LENGTH));
+        assert_eq!(
+            normalize_title(&padded_max).expect("trimmed max-length title"),
+            "a".repeat(MAX_TITLE_LENGTH)
+        );
+    }
+
+    #[test]
+    fn validate_description_rejects_overlong() {
+        assert!(validate_description(None).is_ok());
+        assert!(validate_description(Some("short")).is_ok());
+        let too_long = "a".repeat(MAX_DESCRIPTION_LENGTH + 1);
+        assert!(matches!(
+            validate_description(Some(&too_long)),
+            Err(AppError::BadRequest(_))
+        ));
     }
 
     #[test]
