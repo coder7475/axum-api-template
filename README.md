@@ -1,10 +1,27 @@
-# axum-api
+# axum-api-template
 
-> A production-ready REST API template for managing tasks, built with Rust, Axum, SQLx, and PostgreSQL.
+> A production-ready starter backend template for building REST APIs with Rust, Axum, SQLx, and PostgreSQL. Includes a complete reference CRUD resource (`tasks`) you can adapt or replace for your own domain.
 
 ## Why This Exists
 
-Building a reliable backend API requires more than routing HTTP requests—you need type-safe SQL queries, automatic schema migrations, interactive OpenAPI documentation, structured request tracing, and consistent JSON error handling. `axum-api` gives you a clean, modular starting point that compiles to a single binary and runs with minimal memory overhead.
+Starting a new backend service from scratch means wiring up the same foundational pieces every time: type-safe SQL queries, automatic schema migrations, interactive OpenAPI documentation, structured request tracing, consistent JSON error handling, containerization, and integration tests. `axum-api-template` gives you a clean, modular starting point that compiles to a single binary and runs with minimal memory overhead.
+
+## Using This Template
+
+1. **Create your repository** using the **"Use this template"** button on GitHub (or clone it directly):
+
+   ```bash
+   git clone https://github.com/coder7475/axum-api-template.git my-service
+   cd my-service
+   rm -rf .git && git init
+   ```
+
+2. **Rename the crate** for your service:
+   - Update `name` in `Cargo.toml` (currently `axum-api`).
+   - Update the crate name in `src/main.rs`, `tests/api_tests.rs`, `.env.example` (`RUST_LOG`), and `Dockerfile` if you rename the binary/library.
+
+3. **Replace or extend the example domain**:
+   - The `tasks` module (`src/models/task.rs`, `src/db/tasks.rs`, `src/handlers/tasks.rs`, `src/routes/tasks.rs`, and `migrations/20261130060752_create_tasks_table.sql`) is a working reference implementation. Keep it as a guide while adding your own resources, or swap it out for your domain models and migrations.
 
 ## Quick Start
 
@@ -41,6 +58,34 @@ Building a reliable backend API requires more than routing HTTP requests—you n
    ```
 
    You can also explore and test every endpoint in Swagger UI at `http://localhost:3000/swagger-ui`.
+
+## 5-Minute Codebase Orientation
+
+### If You Only Read Three Files First
+
+1. **[`src/main.rs`](src/main.rs)** — Boots tracing, loads `.env` via `dotenvy::dotenv()`, creates the `PgPool` via `create_pool`, runs `sqlx::migrate!("./migrations")`, wires `AppState` and `TraceLayer::new_for_http()`, and starts `axum::serve` with `shutdown_signal()` on `0.0.0.0:$PORT`.
+2. **[`src/routes/tasks.rs`](src/routes/tasks.rs)** — Defines `task_routes()` (all HTTP routes plus `SwaggerUi` at `/swagger-ui` and `/api-docs/openapi.json`) and `ApiDoc` (`utoipa::OpenApi`).
+3. **[`src/handlers/tasks.rs`](src/handlers/tasks.rs)** — Defines `AppState`, input validation (`validate_title`, `normalize_pagination`), and all HTTP handlers (`root`, `health`, `list_tasks`, `get_task`, `create_task`, `update_task`, `delete_task`).
+
+### How a Request Moves Through the Code
+
+1. **Router (`src/routes/tasks.rs`)**: `task_routes()` matches the HTTP method and path (for example, `POST /tasks` -> `create_task`) and wraps requests in `TraceLayer` (`src/main.rs`).
+2. **Handler & Validation (`src/handlers/tasks.rs`)**: Axum extracts `State(state): State<AppState>`, `Path`, `Query`, or `Json<T>` into structs from `src/models/task.rs`, then runs handler validation (such as `validate_title` or `normalize_pagination`).
+3. **Repository & SQL (`src/db/tasks.rs`)**: The handler calls `state.task_repo.<method>(...)` on `TaskRepository`, which executes parameterized `sqlx::query` / `sqlx::query_as::<_, Task>` statements against `PgPool` (`src/db/pool.rs`).
+4. **Response or Error (`src/error.rs`)**: Handlers return `AppResult<T>` (`Result<T, AppError>`). `AppError::into_response` maps `NotFound` (`404`), `BadRequest` (`400`), `Database` (`500`), and `Internal` (`500`) into `{"error": "...", "status": <code>}` JSON responses.
+
+### Module Ownership Map
+
+| Layer | File | Owns |
+| --- | --- | --- |
+| Entrypoint | [`src/main.rs`](src/main.rs) | Tracing init, `.env` loading, DB pool/migrations startup, `TraceLayer`, graceful shutdown (`SIGINT`/`SIGTERM`) |
+| Crate Exports | [`src/lib.rs`](src/lib.rs) | Exposes `db`, `error`, `handlers`, `models`, `routes` for `main.rs` and `tests/api_tests.rs` |
+| Routing & OpenAPI | [`src/routes/tasks.rs`](src/routes/tasks.rs) | `task_routes()` router, `ApiDoc` OpenAPI spec, Swagger UI mount |
+| HTTP Handlers | [`src/handlers/tasks.rs`](src/handlers/tasks.rs) | `AppState`, request extraction, `validate_title`, `normalize_pagination`, `#[utoipa::path]` handlers |
+| Domain Models | [`src/models/task.rs`](src/models/task.rs) | `Task`, `TaskStatus`, `CreateTask`, `UpdateTask` (distinguishes omitted vs `null` `description`), `PaginationQuery` |
+| Persistence | [`src/db/pool.rs`](src/db/pool.rs), [`src/db/tasks.rs`](src/db/tasks.rs) | `create_pool()` (`max_connections(10)`, `min_connections(2)`), `TaskRepository` SQL queries |
+| Error Mapping | [`src/error.rs`](src/error.rs) | `AppError`, `AppResult<T>`, `ErrorResponse`, `IntoResponse` implementation |
+| Integration Tests | [`tests/api_tests.rs`](tests/api_tests.rs) | `setup_test_app()` and `#[ignore]` PostgreSQL-backed HTTP tests via `tower::ServiceExt::oneshot` |
 
 ## Prerequisites & Tooling
 
@@ -215,26 +260,30 @@ sqlx migrate add <migration_name>
 
 ```text
 .
-├── Cargo.toml           # Dependencies and LTO release profile
-├── compose.yaml         # Docker Compose for PostgreSQL + API
-├── Dockerfile           # Multi-stage production container build
-├── .env.example         # Example environment variables
-├── migrations/          # PostgreSQL SQL migrations
+├── Cargo.toml             # Crate manifest, dependencies, and LTO release profile
+├── CODE_OF_CONDUCT.md     # Community standards and enforcement
+├── CONTRIBUTING.md        # Contribution workflow and quality checks
+├── LICENSE                # MIT License
+├── SECURITY.md            # Vulnerability reporting and production security checklist
+├── compose.yaml           # Docker Compose for PostgreSQL + API
+├── Dockerfile             # Multi-stage production container build
+├── .env.example           # Example environment variables
+├── migrations/            # PostgreSQL SQL migrations
 ├── src/
-│   ├── lib.rs           # Crate module exports
-│   ├── main.rs          # Server entrypoint, tracing, and graceful shutdown
-│   ├── error.rs         # Centralized AppError -> HTTP response mapping
+│   ├── lib.rs             # Crate module exports
+│   ├── main.rs            # Server entrypoint, tracing, and graceful shutdown
+│   ├── error.rs           # Centralized AppError -> HTTP response mapping
 │   ├── db/
-│   │   ├── pool.rs      # PostgreSQL connection pool configuration
-│   │   └── tasks.rs     # TaskRepository queries
+│   │   ├── pool.rs        # PostgreSQL connection pool configuration
+│   │   └── tasks.rs       # Example TaskRepository queries
 │   ├── handlers/
-│   │   └── tasks.rs     # Axum request handlers, validation, and AppState
+│   │   └── tasks.rs       # Example Axum request handlers, validation, and AppState
 │   ├── models/
-│   │   └── task.rs      # Task, TaskStatus, CreateTask, UpdateTask, PaginationQuery
+│   │   └── task.rs        # Example Task, TaskStatus, CreateTask, UpdateTask, PaginationQuery
 │   └── routes/
-│       └── tasks.rs     # Router definitions and OpenAPI spec
+│       └── tasks.rs       # Router definitions and OpenAPI spec
 └── tests/
-    └── api_tests.rs     # HTTP integration tests
+    └── api_tests.rs       # HTTP integration tests
 ```
 
 ## Local Development
@@ -313,3 +362,15 @@ Run PostgreSQL and the production API container (compiled with LTO in `[profile.
    ```
 
 4. **Terminate TLS**: Place a reverse proxy (such as Nginx, Caddy, or Traefik) in front of `localhost:3000` to handle HTTPS and external traffic.
+
+## Contributing
+
+Contributions are welcome! Please read [CONTRIBUTING.md](CONTRIBUTING.md) for the development setup, commit conventions, and required checks (`cargo fmt`, `cargo clippy`, `cargo test`), and adhere to our [Code of Conduct](CODE_OF_CONDUCT.md).
+
+## Security
+
+If you discover a security vulnerability, please follow the private disclosure instructions in [SECURITY.md](SECURITY.md) rather than opening a public issue. `SECURITY.md` also includes a production hardening checklist for projects generated from this template.
+
+## License
+
+This project is licensed under the [MIT License](LICENSE).
