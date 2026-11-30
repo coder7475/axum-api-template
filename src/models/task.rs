@@ -4,11 +4,12 @@
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
+use utoipa::ToSchema;
 use uuid::Uuid;
 
 // TaskStatus enum represents the possible states of a task
 // Derive macros provide serialization and database mapping
-#[derive(Debug, Clone, Serialize, Deserialize, sqlx::Type, PartialEq)]
+#[derive(Debug, Clone, Serialize, Deserialize, sqlx::Type, PartialEq, ToSchema)]
 #[serde(rename_all = "lowercase")]
 #[sqlx(type_name = "task_status", rename_all = "lowercase")]
 pub enum TaskStatus {
@@ -19,7 +20,7 @@ pub enum TaskStatus {
 
 // Task struct represents a single task in our system
 // FromRow allows automatic mapping from database rows
-#[derive(Debug, Clone, Serialize, Deserialize, FromRow)]
+#[derive(Debug, Clone, Serialize, Deserialize, FromRow, ToSchema)]
 pub struct Task {
     pub id: Uuid,
     pub title: String,
@@ -31,7 +32,7 @@ pub struct Task {
 
 // CreateTask is used for incoming POST requests
 // We don't need id or timestamps - those are generated server-side
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, ToSchema)]
 pub struct CreateTask {
     pub title: String,
     pub description: Option<String>,
@@ -39,7 +40,7 @@ pub struct CreateTask {
 
 // UpdateTask supports partial updates via PATCH requests
 // All fields are optional since we may only update some
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, ToSchema)]
 pub struct UpdateTask {
     pub title: Option<String>,
     pub description: Option<String>,

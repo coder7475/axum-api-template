@@ -48,10 +48,15 @@ The HTTP server listens on `0.0.0.0:3000`.
 
 All endpoints accept and return `application/json`.
 
+Interactive API documentation is served at:
+- **Swagger UI**: `http://localhost:3000/swagger-ui`
+- **OpenAPI JSON**: `http://localhost:3000/api-docs/openapi.json`
+
 ### Endpoints
 
 | Method | Path | Description | Success Status |
 |--------|------|-------------|----------------|
+| `GET` | `/` | Service metadata & endpoints | `200 OK` |
 | `GET` | `/tasks` | List all tasks (newest first) | `200 OK` |
 | `POST` | `/tasks` | Create a new task | `201 Created` |
 | `GET` | `/tasks/{id}` | Fetch a single task by UUID | `200 OK` |

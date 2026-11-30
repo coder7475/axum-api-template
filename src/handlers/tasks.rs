@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 use uuid::Uuid;
 
 use crate::db::tasks::TaskRepository;
-use crate::error::{AppError, AppResult};
+use crate::error::{AppError, AppResult, ErrorResponse};
 use crate::models::task::{CreateTask, Task, UpdateTask};
 
 // AppState holds shared application state
@@ -21,6 +21,14 @@ pub struct AppState {
 }
 
 // GET / - Service info
+#[utoipa::path(
+    get,
+    path = "/",
+    tag = "health",
+    responses(
+        (status = 200, description = "Service metadata and available endpoints")
+    )
+)]
 pub async fn root() -> Json<Value> {
     Json(json!({
         "service": env!("CARGO_PKG_NAME"),
@@ -37,12 +45,34 @@ pub async fn root() -> Json<Value> {
 }
 
 // GET /tasks - List all tasks
+#[utoipa::path(
+    get,
+    path = "/tasks",
+    tag = "tasks",
+    responses(
+        (status = 200, description = "List all tasks", body = [Task]),
+        (status = 500, description = "Internal server error", body = ErrorResponse)
+    )
+)]
 pub async fn list_tasks(State(state): State<AppState>) -> AppResult<Json<Vec<Task>>> {
     let tasks = state.task_repo.get_all().await?;
     Ok(Json(tasks))
 }
 
 // GET /tasks/{id} - Get a single task
+#[utoipa::path(
+    get,
+    path = "/tasks/{id}",
+    tag = "tasks",
+    params(
+        ("id" = Uuid, Path, description = "Task UUID")
+    ),
+    responses(
+        (status = 200, description = "Task found", body = Task),
+        (status = 404, description = "Task not found", body = ErrorResponse),
+        (status = 500, description = "Internal server error", body = ErrorResponse)
+    )
+)]
 pub async fn get_task(
     State(state): State<AppState>,
     Path(id): Path<Uuid>,
@@ -52,6 +82,17 @@ pub async fn get_task(
 }
 
 // POST /tasks - Create a new task
+#[utoipa::path(
+    post,
+    path = "/tasks",
+    tag = "tasks",
+    request_body = CreateTask,
+    responses(
+        (status = 201, description = "Task created", body = Task),
+        (status = 400, description = "Invalid input", body = ErrorResponse),
+        (status = 500, description = "Internal server error", body = ErrorResponse)
+    )
+)]
 pub async fn create_task(
     State(state): State<AppState>,
     Json(input): Json<CreateTask>,
@@ -68,6 +109,21 @@ pub async fn create_task(
 }
 
 // PATCH /tasks/{id} - Update a task
+#[utoipa::path(
+    patch,
+    path = "/tasks/{id}",
+    tag = "tasks",
+    params(
+        ("id" = Uuid, Path, description = "Task UUID")
+    ),
+    request_body = UpdateTask,
+    responses(
+        (status = 200, description = "Task updated", body = Task),
+        (status = 400, description = "Invalid input", body = ErrorResponse),
+        (status = 404, description = "Task not found", body = ErrorResponse),
+        (status = 500, description = "Internal server error", body = ErrorResponse)
+    )
+)]
 pub async fn update_task(
     State(state): State<AppState>,
     Path(id): Path<Uuid>,
@@ -85,6 +141,19 @@ pub async fn update_task(
 }
 
 // DELETE /tasks/{id} - Delete a task
+#[utoipa::path(
+    delete,
+    path = "/tasks/{id}",
+    tag = "tasks",
+    params(
+        ("id" = Uuid, Path, description = "Task UUID")
+    ),
+    responses(
+        (status = 204, description = "Task deleted"),
+        (status = 404, description = "Task not found", body = ErrorResponse),
+        (status = 500, description = "Internal server error", body = ErrorResponse)
+    )
+)]
 pub async fn delete_task(
     State(state): State<AppState>,
     Path(id): Path<Uuid>,

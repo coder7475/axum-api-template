@@ -1,16 +1,45 @@
 // src/routes/tasks.rs
-// Route definitions for task endpoints
+// Route definitions for task endpoints and Swagger UI
 
 use axum::{
     Router,
     routing::{delete, get, patch, post},
 };
+use utoipa::OpenApi;
+use utoipa_swagger_ui::SwaggerUi;
 
+use crate::error::ErrorResponse;
 use crate::handlers::tasks::{
     AppState, create_task, delete_task, get_task, list_tasks, root, update_task,
 };
+use crate::models::task::{CreateTask, Task, TaskStatus, UpdateTask};
 
-// Build the task router with all endpoints
+#[derive(OpenApi)]
+#[openapi(
+    info(
+        title = "axum-api",
+        version = "0.1.0",
+        description = "REST API for managing tasks, built with Axum, SQLx, and PostgreSQL."
+    ),
+    paths(
+        crate::handlers::tasks::root,
+        crate::handlers::tasks::list_tasks,
+        crate::handlers::tasks::create_task,
+        crate::handlers::tasks::get_task,
+        crate::handlers::tasks::update_task,
+        crate::handlers::tasks::delete_task,
+    ),
+    components(
+        schemas(Task, TaskStatus, CreateTask, UpdateTask, ErrorResponse)
+    ),
+    tags(
+        (name = "health", description = "Service metadata endpoints"),
+        (name = "tasks", description = "Task management endpoints")
+    )
+)]
+pub struct ApiDoc;
+
+// Build the task router with all endpoints and Swagger UI
 pub fn task_routes() -> Router<AppState> {
     Router::new()
         .route("/", get(root))
@@ -21,4 +50,26 @@ pub fn task_routes() -> Router<AppState> {
         .route("/tasks/{id}", get(get_task))
         .route("/tasks/{id}", patch(update_task))
         .route("/tasks/{id}", delete(delete_task))
+        // Interactive Swagger UI & OpenAPI JSON
+        .merge(SwaggerUi::new("/swagger-ui").url("/api-docs/openapi.json", ApiDoc::openapi()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn openapi_spec_contains_task_paths_and_schemas() {
+        let doc = ApiDoc::openapi();
+        assert!(doc.paths.paths.contains_key("/"));
+        assert!(doc.paths.paths.contains_key("/tasks"));
+        assert!(doc.paths.paths.contains_key("/tasks/{id}"));
+
+        let schemas = &doc.components.expect("components should exist").schemas;
+        assert!(schemas.contains_key("Task"));
+        assert!(schemas.contains_key("TaskStatus"));
+        assert!(schemas.contains_key("CreateTask"));
+        assert!(schemas.contains_key("UpdateTask"));
+        assert!(schemas.contains_key("ErrorResponse"));
+    }
 }
