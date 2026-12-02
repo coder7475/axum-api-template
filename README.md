@@ -3,12 +3,12 @@
 > A production-ready Rust REST API starter template built with Axum, SQLx, and PostgreSQL—complete with per-IP rate limiting, concurrency & body limits, security headers, configurable CORS, OpenAPI docs, structured JSON/pretty tracing, health probes, and a reference `tasks` CRUD service.
 
 [![CI](https://github.com/coder7475/axum-api-template/actions/workflows/ci.yml/badge.svg)](https://github.com/coder7475/axum-api-template/actions/workflows/ci.yml)
-[![Rust](https://img.shields.io/badge/Rust-1.85%2B%20(2024)-orange.svg)](https://www.rust-lang.org)
+[![Rust](https://img.shields.io/badge/Rust-1.100.1%2B%20(2024)-orange.svg)](https://www.rust-lang.org)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
 ## Quick Start
 
-**Prerequisites**: [Rust](https://www.rust-lang.org/tools/install) (1.85+ / 2024 edition) and [Docker](https://docs.docker.com/get-docker/) (or PostgreSQL 16+).
+**Prerequisites**: [Rust](https://www.rust-lang.org/tools/install) (1.100.1+ / 2024 edition) and [Docker](https://docs.docker.com/get-docker/) (or PostgreSQL 16+).
 
 ```bash
 git clone https://github.com/coder7475/axum-api-template.git my-service
@@ -30,7 +30,7 @@ curl http://localhost:3000/tasks
 
 ## Using This Template
 
-1. **Rename the crate**: Update `name` in `Cargo.toml` (`axum-api`) and references in `src/main.rs`, `tests/api_tests.rs`, `.env.example`, and `Dockerfile`.
+1. **Rename the crate**: Update `name` in `Cargo.toml` (`axum-api`) and references in `src/main.rs`, `src/lib.rs`, `src/routes/tasks.rs`, `src/handlers/tasks.rs`, `tests/api_tests.rs`, `.env.example`, `compose.yaml`, and `Dockerfile`.
 2. **Adapt the example domain**: Replace or extend the `tasks` reference resource (`src/models/task.rs`, `src/db/tasks.rs`, `src/handlers/tasks.rs`, `src/routes/tasks.rs`, and `migrations/`).
 3. **Harden for production**: Review [SECURITY.md](SECURITY.md) before exposing the service publicly.
 
@@ -71,9 +71,9 @@ cargo doc --no-deps --open                                      # Generate & ope
 
 ## Documentation
 
-- [Architecture & Codebase Orientation](docs/architecture.md) — Key files, request lifecycle, and project structure
-- [API Reference](docs/api.md) — Endpoints, models, validation rules, examples, and error responses
-- [Configuration](docs/configuration.md) — Application and Docker Compose environment variables
+- [Architecture & Codebase Orientation](project-docs/architecture.md) — Key files, request lifecycle, and project structure
+- [API Reference](project-docs/api.md) — Endpoints, models, validation rules, examples, and error responses
+- [Configuration](project-docs/configuration.md) — Application and Docker Compose environment variables
 - [Rustdoc Guide](docs/rustdoc/README.md) — Generating HTML code documentation (`cargo doc`) and running doctests
 
 ## Contributing, Security & License
