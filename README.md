@@ -8,7 +8,7 @@
 
 ## Quick Start
 
-**Prerequisites**: [Rust](https://www.rust-lang.org/tools/install) (1.100.1+ / 2024 edition) and [Docker](https://docs.docker.com/get-docker/) (or PostgreSQL 16+).
+**Prerequisites**: [Rust](https://www.rust-lang.org/tools/install) (1.100.1+ / 2024 edition) and [Docker](https://docs.docker.com/get-docker/) (or PostgreSQL 18.7+).
 
 ```bash
 git clone https://github.com/coder7475/axum-api-template.git my-service
