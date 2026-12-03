@@ -71,7 +71,11 @@ cargo doc --no-deps --open                                      # Generate & ope
 
 ## Documentation
 
+Start with the **[Onboarding Hub](docs/README.md)** or jump directly to the guide you need:
+
+- [Codebase Orientation Map](docs/onboarding.md) — 1-line summary, 5-minute overview, module boundaries, and traced execution paths
 - [Architecture & Codebase Orientation](project-docs/architecture.md) — Key files, request lifecycle, and project structure
+- [Development Workflow Guide](project-docs/development-workflow.md) — Database migrations, seeding, creating new modules, and quality checks
 - [API Reference](project-docs/api.md) — Endpoints, models, validation rules, examples, and error responses
 - [Configuration](project-docs/configuration.md) — Application and Docker Compose environment variables
 - [Rustdoc Guide](docs/rustdoc/README.md) — Generating HTML code documentation (`cargo doc`) and running doctests
