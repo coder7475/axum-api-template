@@ -59,7 +59,7 @@ sqlx migrate add create_notes_table
 sqlx migrate add -r create_notes_table
 ```
 
-Follow the PostgreSQL conventions established in [`20261130060752_create_tasks_table.sql`](../migrations/20261130060752_create_tasks_table.sql):
+Follow the PostgreSQL conventions established in [`20261130060752_create_tasks_table.up.sql`](../migrations/20261130060752_create_tasks_table.up.sql):
 
 - Use `UUID PRIMARY KEY` for entity IDs (generated server-side via `Uuid::new_v4()`).
 - Use `TIMESTAMPTZ NOT NULL DEFAULT NOW()` for `created_at` and `updated_at`.

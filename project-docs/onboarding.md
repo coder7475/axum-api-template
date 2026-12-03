@@ -72,7 +72,7 @@
 - **Persistence / External I/O**:
   - `src/db/pool.rs`: `create_pool` and `create_pool_with_bounds` configure `PgPoolOptions` (`acquire_timeout` 5s, `max_lifetime` 30m, `idle_timeout` 10m).
   - `src/db/tasks.rs`: `TaskRepository` executes parameterized `sqlx::query` / `sqlx::query_as` statements against `PgPool` (`health_check`, `get_all`, `get_by_id`, `create`, `update`, `delete`).
-  - `migrations/20261130060752_create_tasks_table.sql`: Defines `task_status` enum, `tasks` table, `idx_tasks_status`, and `idx_tasks_created_at`.
+  - `migrations/20261130060752_create_tasks_table.up.sql` / `.down.sql`: Reversible migration defining `task_status` enum, `tasks` table, `idx_tasks_status`, and `idx_tasks_created_at`.
 - **Cross-Cutting Concerns**:
   - **Configuration**: `src/config.rs` (`AppConfig`, `ConfigError`, `LogFormat`, `parse_bool_env`).
   - **Errors**: `src/error.rs` (`AppError` -> `IntoResponse` mapping to `400`, `404`, `500`, `503` JSON `ErrorResponse`; `AppResult<T>`).
@@ -96,7 +96,7 @@
 ## Files Inspected
 
 - `Cargo.toml`, `compose.yaml`, `Dockerfile`, `.env.example`, `.github/workflows/ci.yml`, `CONTRIBUTING.md`, `README.md`
-- `migrations/20261130060752_create_tasks_table.sql`
+- `migrations/20261130060752_create_tasks_table.up.sql`, `migrations/20261130060752_create_tasks_table.down.sql`
 - `src/lib.rs`, `src/main.rs`, `src/app.rs`, `src/config.rs`, `src/error.rs`
 - `src/models/mod.rs`, `src/models/task.rs`
 - `src/db/mod.rs`, `src/db/pool.rs`, `src/db/tasks.rs`

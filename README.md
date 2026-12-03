@@ -34,6 +34,25 @@ curl http://localhost:3000/tasks
 2. **Adapt the example domain**: Replace or extend the `tasks` reference resource (`src/models/task.rs`, `src/db/tasks.rs`, `src/handlers/tasks.rs`, `src/routes/tasks.rs`, and `migrations/`).
 3. **Harden for production**: Review [SECURITY.md](SECURITY.md) before exposing the service publicly.
 
+## Database Lifecycle
+
+The API manages PostgreSQL connections and schema state through four stages:
+
+1. **Startup & Pool Creation**: On boot (`src/main.rs`), `create_pool_with_bounds` (`src/db/pool.rs`) initializes a `sqlx::PgPool` from `DATABASE_URL` with `DB_MIN_CONNECTIONS` (default `2`) and `DB_MAX_CONNECTIONS` (default `10`), a `5s` acquire timeout, a `30m` max connection lifetime, and a `10m` idle timeout.
+2. **Embedded Migrations**: Immediately after connecting, `sqlx::migrate!("./migrations").run(&pool)` applies any pending migrations compiled into the binary. The starter `tasks` migration (`migrations/20261130060752_create_tasks_table.up.sql` / `.down.sql`) is reversible so you can roll it back and start with your own schema:
+
+   ```bash
+   sqlx migrate info             # Check applied vs. pending migrations
+   sqlx migrate revert           # Revert the last reversible (.down.sql) migration
+   sqlx migrate add -r <name>    # Create a new reversible (.up.sql / .down.sql) migration
+   sqlx migrate run              # Apply pending migrations manually
+   ```
+
+3. **Runtime & Readiness Probes**: Handlers share the pool via `AppState` (`TaskRepository`). `GET /health` and `GET /health/ready` verify database connectivity with `SELECT 1` (returning `503` if unavailable), while `GET /health/live` checks process liveness without touching the database.
+4. **Graceful Shutdown**: On `SIGINT` or `SIGTERM`, the server drains in-flight requests and closes the connection pool with `pool.close().await`.
+
+For migration conventions and local database resets, see the [Development Workflow Guide](project-docs/development-workflow.md#1-database-migrations).
+
 ## Development & Testing
 
 Optional local tools:
